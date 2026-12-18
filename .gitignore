@@ -26,3 +26,6 @@ students.json
 .idea/
 .vscode/
 .DS_Store
+
+# 预览图与离屏渲染产物
+out/

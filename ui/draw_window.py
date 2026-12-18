@@ -182,9 +182,10 @@ class DrawWindow(CardWindow):
         self._empty_hint.setAlignment(Qt.AlignCenter)
         self.grid.addWidget(self._empty_hint, 0, 0, 1, 2)
 
-        # 触摸屏拖动滚动（Windows 上触摸会被合成为鼠标事件，所以用鼠标拖拽手势）
+        # 原生触摸滚动（手指滑动带惯性）
+        self.scroll.viewport().setAttribute(Qt.WA_AcceptTouchEvents, True)
         QScroller.grabGesture(self.scroll.viewport(),
-                              QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+                              QScroller.ScrollerGestureType.TouchGesture)
 
     # ------------------------------------------------------------------
     def set_pool(self, students):

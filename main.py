@@ -6,6 +6,7 @@
 import os
 import sys
 import threading
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
@@ -35,10 +36,26 @@ from core.config import (
 from core.roster import load_roster
 from core.session import Session
 from ui.config_card import MODE_NO_REPEAT, MODE_REPEAT, ConfigCard
+from ui.control_center import ControlCenter
+from ui.dock import DockWindow
+from ui.dock_config import DockConfigDialog
 from ui.draw_window import DrawWindow
 from ui.floating import FloatingButton
 from ui.theme import apply_theme
 from ui.tray import TrayIcon
+
+
+def _hide_console_on_windows():
+    """Windows 下以 python.exe 启动时会带一个黑框控制台，直接藏掉。"""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)     # SW_HIDE
+    except Exception:
+        pass
 
 
 def app_dir() -> Path:
@@ -168,7 +185,21 @@ class App(QObject):
         self.tray.updateRequested.connect(self._on_update)
         self.tray.toggleRequested.connect(self._toggle_ball)
         self.tray.quitRequested.connect(self.quit)
+        self.tray.panelRequested.connect(self._show_center)
         self.tray.show()
+
+        self.center = ControlCenter()
+        self.center.drawRequested.connect(self._on_ball_clicked)
+        self.center.configRequested.connect(lambda: self._open_config(edit=False))
+        self.center.toggleBallRequested.connect(self._toggle_ball)
+        self.center.updateRequested.connect(self._on_update)
+        self.center.consoleRequested.connect(self._open_console)
+        self.center.configDockRequested.connect(self._open_dock_config)
+        self.center.quitRequested.connect(self.quit)
+        self.tray.set_ball_visible(True)
+
+        self.dock = DockWindow()
+        self.dock.show()
 
         if self.cloud_on:
             self.pool.start(SyncTask(self.cfg, self.class_name, self.students, self.signals))
@@ -397,6 +428,40 @@ class App(QObject):
             self.ball.raise_()
             self.tray.set_ball_visible(True)
 
+    # -------------------------------------------------------------- 底部 dock
+    def _open_dock_config(self):
+        dlg = DockConfigDialog(self.dock)
+        if dlg.exec():
+            self.dock.reload()
+            self.dock.show()
+
+    # -------------------------------------------------------------- 控制中心
+    def _center_state(self) -> dict:
+        server = getattr(self.cfg, "server", "") if self.cfg is not None else ""
+        return {
+            "class_name": self.class_name,
+            "count": len(self.students or []),
+            "cloud_on": bool(self.cloud_on),
+            "cloud_draw": bool(self.cloud_draw),
+            "ball_visible": self.ball.isVisible(),
+            "session_active": self.session_active,
+            "update_text": self.tray.update_text(),
+            "console_url": server if self.cloud_on else "",
+        }
+
+    def _show_center(self, pos=None):
+        from PySide6.QtCore import QPoint
+
+        self.center.set_state(self._center_state())
+        self.center.show_at(pos if pos is not None else None)
+
+    def _open_console(self):
+        server = getattr(self.cfg, "server", "") if self.cfg is not None else ""
+        if not server:
+            self.tray.notify("没有控制台", "当前是本地模式，没有连服务端。")
+            return
+        webbrowser.open(server.rstrip("/") + "/")
+
     def quit(self):
         self.tray.hide()
         self.pool.waitForDone(3000)
@@ -428,6 +493,7 @@ def acquire_single_instance() -> bool:
 
 
 def main():
+    _hide_console_on_windows()
     qapp = QApplication.instance() or QApplication(sys.argv)
     if not acquire_single_instance():
         QMessageBox.information(

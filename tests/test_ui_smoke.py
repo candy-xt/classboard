@@ -298,3 +298,81 @@ class TestSingleInstance(unittest.TestCase):
 
         self.assertTrue(app_main.acquire_single_instance())      # 第一个占位
         self.assertFalse(app_main.acquire_single_instance())     # 第二个被拒
+
+
+class TestControlCenter(unittest.TestCase):
+    """托盘控制中心：状态刷新与快捷操作信号。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme()
+
+    def _center(self, **state):
+        from ui.control_center import ControlCenter
+
+        c = ControlCenter()
+        base = {
+            "class_name": "0105", "count": 49, "cloud_on": True, "cloud_draw": True,
+            "ball_visible": True, "session_active": False,
+            "update_text": "检查更新", "console_url": "http://127.0.0.1:8317",
+        }
+        base.update(state)
+        c.set_state(base)
+        self.addCleanup(c.deleteLater)
+        return c
+
+    def test_state_is_rendered(self):
+        c = self._center()
+        self.assertEqual(c.class_name.text(), "0105")
+        self.assertIn("49", c.subtitle.text())
+        self.assertEqual(c.tile_draw.label.text(), "开始点名")
+        # 控制台 / 云端状态隐藏，检查更新保留
+        for w in (c.link, c.tile_console, c.btn_console, c.btn_more):
+            self.assertFalse(w.isVisibleTo(c))
+        self.assertTrue(c.tile_update.isVisibleTo(c))
+        self.assertTrue(c.btn_update.isVisibleTo(c))
+
+    def test_local_mode_hides_console_and_flips_labels(self):
+        c = self._center(cloud_on=False, cloud_draw=False, ball_visible=False,
+                         session_active=True, console_url="")
+        self.assertEqual(c.tile_draw.label.text(), "继续点名")
+        self.assertEqual(c.tile_ball.label.text(), "显示悬浮窗")
+        self.assertFalse(c.tile_console.isVisibleTo(c))
+        self.assertFalse(c.btn_console.isVisibleTo(c))
+        self.assertFalse(c.link.isVisibleTo(c))
+
+    def test_tiles_emit_signals(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        c = self._center()
+        fired = []
+        c.drawRequested.connect(lambda: fired.append("draw"))
+        c.configRequested.connect(lambda: fired.append("config"))
+        c.quitRequested.connect(lambda: fired.append("quit"))
+        for tile, expect in ((c.tile_draw, "draw"), (c.tile_config, "config")):
+            pos = QPointF(tile.rect().center())
+            ev = QMouseEvent(QEvent.MouseButtonRelease, pos, tile.mapToGlobal(pos),
+                             Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
+            tile.mouseReleaseEvent(ev)
+            self.assertIn(expect, fired)
+        c.btn_quit.mouseReleaseEvent(QMouseEvent(
+            QEvent.MouseButtonRelease, QPointF(4, 4), QPointF(4, 4),
+            Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
+        self.assertIn("quit", fired)
+
+    def test_show_at_stays_on_screen(self):
+        from PySide6.QtCore import QPoint
+
+        c = self._center()
+        c.show_at(QPoint(2, 2))          # 贴着左上角，也不能跑出屏幕
+        self.app.processEvents()
+        screen = self.app.primaryScreen().availableGeometry()
+        geo = c.frameGeometry()
+        self.assertGreaterEqual(geo.left(), screen.left() - 1)
+        self.assertGreaterEqual(geo.top(), screen.top() - 1)
+        self.assertLessEqual(geo.right(), screen.right() + 1)
+        self.assertLessEqual(geo.bottom(), screen.bottom() + 1)
+        c.hide()
