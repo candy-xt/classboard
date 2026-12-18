@@ -145,6 +145,11 @@ class App(QObject):
         super().__init__()
         self.qapp = QApplication.instance() or QApplication(sys.argv)
         apply_theme()
+        try:
+            from ui.tray import make_icon
+            self.qapp.setWindowIcon(make_icon(64))
+        except Exception:
+            pass
 
         # 优先用同目录的真实名单；没有则退回示例名单（方便新克隆直接跑起来）
         roster_path = app_dir() / "students.json"

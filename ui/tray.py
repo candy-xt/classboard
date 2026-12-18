@@ -1,28 +1,19 @@
 """系统托盘：单击切换悬浮窗，右键（或点击）弹出控制中心面板。"""
-from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QPoint, Qt, Signal
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QSystemTrayIcon
 
-from .theme import BRAND
+_ICON_PNG = Path(__file__).resolve().parent.parent / "icon.png"
 
 
 def make_icon(size: int = 64) -> QIcon:
-    """品牌色圆角底 + 白色人像，托盘小尺寸下也能看清。"""
-    pm = QPixmap(size, size)
-    pm.fill(Qt.transparent)
-    painter = QPainter(pm)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setPen(Qt.NoPen)
-    painter.setBrush(QColor(BRAND))
-    painter.drawRoundedRect(0, 0, size, size, size * 0.28, size * 0.28)
-    painter.setBrush(QColor("#ffffff"))
-    painter.drawEllipse(QPointF(size * 0.5, size * 0.37), size * 0.13, size * 0.13)
-    painter.drawRoundedRect(
-        QRectF(size * 0.27, size * 0.55, size * 0.46, size * 0.27),
-        size * 0.13, size * 0.13,
-    )
-    painter.end()
-    return QIcon(pm)
+    """应用图标：仓库根目录的 icon.png。"""
+    pm = QPixmap(str(_ICON_PNG))
+    if pm.isNull():
+        return QIcon()
+    return QIcon(pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
 
 _make_icon = make_icon       # 旧名字，别的地方可能还在用

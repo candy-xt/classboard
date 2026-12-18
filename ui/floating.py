@@ -25,7 +25,7 @@ class FloatingButton(QWidget):
             Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setFixedSize(57, 46)
+        self.setFixedSize(55, 45)
         self._hover = False
         self._pressed = False
         self._drag_offset = None
@@ -35,11 +35,13 @@ class FloatingButton(QWidget):
         self._user_moved = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 7, 4, 7)
+        layout.setContentsMargins(4, 6, 4, 6)
         layout.setSpacing(2)
         layout.setAlignment(Qt.AlignCenter)
+        from .tray import make_icon
+
         self.icon = IconWidget()
-        self.icon.setIcon(FluentIcon.PEOPLE)
+        self.icon.setIcon(make_icon(64))
         self.icon.setFixedSize(14, 14)
         self.label = BodyLabel("随机点名")
         self.label.setStyleSheet("font-size: 10px;")
