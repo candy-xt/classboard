@@ -38,10 +38,8 @@ class FloatingButton(QWidget):
         layout.setContentsMargins(4, 6, 4, 6)
         layout.setSpacing(2)
         layout.setAlignment(Qt.AlignCenter)
-        from .tray import make_icon
-
         self.icon = IconWidget()
-        self.icon.setIcon(make_icon(64))
+        self.icon.setIcon(FluentIcon.PEOPLE)
         self.icon.setFixedSize(14, 14)
         self.label = BodyLabel("随机点名")
         self.label.setStyleSheet("font-size: 10px;")

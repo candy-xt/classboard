@@ -376,3 +376,22 @@ class TestControlCenter(unittest.TestCase):
         self.assertLessEqual(geo.right(), screen.right() + 1)
         self.assertLessEqual(geo.bottom(), screen.bottom() + 1)
         c.hide()
+
+
+class TestTray(unittest.TestCase):
+    """托盘点击：能弹出控制中心请求（回归：漏了 QCursor 导致 NameError）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_popup_menu_emits_panel_requested(self):
+        from ui.tray import TrayIcon
+
+        t = TrayIcon()
+        self.addCleanup(t.hide)
+        got = []
+        t.panelRequested.connect(got.append)
+        t.popup_menu()
+        self.assertEqual(len(got), 1)

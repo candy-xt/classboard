@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, Qt, Signal
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QCursor, QIcon, QPixmap
 from PySide6.QtWidgets import QSystemTrayIcon
 
 _ICON_PNG = Path(__file__).resolve().parent.parent / "icon.png"
