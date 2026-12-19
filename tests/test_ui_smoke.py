@@ -87,6 +87,7 @@ class TestUiSmoke(unittest.TestCase):
         chip = card._chips["03"]
         self.assertTrue(chip.is_checked())
         chip.mousePressEvent(_left_click())
+        chip.mouseReleaseEvent(_left_click())      # 现在抬起才算点击
         self.assertFalse(chip.is_checked())
         card._on_start()
         self.assertIn("03", card.excluded)

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from qfluentwidgets import FluentIcon, TransparentPushButton
 
 from core import dock_store
+from .touch_guard import TouchClickGuard
 
 BAR_H = 40
 ICON_COLOR = "#f2f2f2"
@@ -175,6 +176,7 @@ class DockWindow(QWidget):
         # 原生触摸滚动（手指滑动带惯性），不是模拟鼠标拖动
         QScroller.grabGesture(self.file_list.viewport(),
                               QScroller.ScrollerGestureType.TouchGesture)
+        self._list_guard = TouchClickGuard(self.file_list.viewport(), self)
         self.file_list.itemClicked.connect(self._on_item_clicked)
         p_lay.addWidget(self.file_list)
 
@@ -362,6 +364,8 @@ class DockWindow(QWidget):
             self._show_folder(parent)
 
     def _on_item_clicked(self, item: QListWidgetItem):
+        if not self._list_guard.is_tap():
+            return
         path = item.data(Qt.UserRole)
         if not path:
             return

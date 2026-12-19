@@ -40,6 +40,7 @@ class StudentChip(QFrame):
         self.student_no = student_no
         self._checked = checked
         self._locked = locked
+        self._press_pos = None
         self.setObjectName("chip")
         self.setFixedHeight(38)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -89,9 +90,18 @@ class StudentChip(QFrame):
     def mousePressEvent(self, event):
         if self._locked or event.button() != Qt.LeftButton:
             return
-        self._checked = not self._checked
-        self._apply_style()
-        self.toggled.emit(self.student_no, self._checked)
+        # 只记位置：触摸滑动时按下就会触发，不能在按下时切换
+        self._press_pos = event.position().toPoint()
+
+    def mouseReleaseEvent(self, event):
+        if self._locked or event.button() != Qt.LeftButton:
+            return
+        pos = event.position().toPoint()
+        if self._press_pos is not None and (pos - self._press_pos).manhattanLength() <= 8:
+            self._checked = not self._checked
+            self._apply_style()
+            self.toggled.emit(self.student_no, self._checked)
+        self._press_pos = None
 
 
 class ConfigCard(CardWindow):
@@ -225,8 +235,9 @@ class ConfigCard(CardWindow):
         self.scroll.setWidget(holder)
         right.addWidget(self.scroll, 1)
 
+        self.scroll.viewport().setAttribute(Qt.WA_AcceptTouchEvents, True)
         QScroller.grabGesture(self.scroll.viewport(),
-                              QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+                              QScroller.ScrollerGestureType.TouchGesture)
         return right
 
     # ------------------------------------------------------------------
