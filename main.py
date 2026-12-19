@@ -45,6 +45,59 @@ from ui.theme import apply_theme
 from ui.tray import TrayIcon
 
 
+def _setup_logging():
+    """日志落到 ~/.classboard/classboard.log：pythonw 下没有控制台，闪退只能靠它看。"""
+    try:
+        from core.config import config_dir
+        path = config_dir() / "classboard.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if path.exists() and path.stat().st_size > 400_000:
+                path.write_bytes(path.read_bytes()[-150_000:])
+        except OSError:
+            pass
+        f = open(path, "a", encoding="utf-8", buffering=1)
+        sys.stdout = f
+        sys.stderr = f
+        import faulthandler
+        faulthandler.enable(file=f, all_threads=True)
+        import traceback
+
+        def _hook(t, v, tb):
+            f.write("\n=== 未捕获异常 ===\n")
+            traceback.print_exception(t, v, tb, file=f)
+            f.flush()
+
+        sys.excepthook = _hook
+        try:
+            from PySide6.QtCore import qInstallMessageHandler
+
+            def _qt(mode, ctx, msg):
+                f.write(f"[qt] {msg}\n")
+
+            qInstallMessageHandler(_qt)
+        except Exception:
+            pass
+        f.write(f"\n===== ClassBoard 启动 {datetime.now():%Y-%m-%d %H:%M:%S} =====\n")
+        return f
+    except Exception:
+        return None
+
+
+def _setup_dpi_awareness():
+    """Windows 显式声明 DPI 感知：不声明的话系统会把窗口位图拉伸，坐标和图标会对不上。"""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)     # PER_MONITOR_AWARE
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
 def _hide_console_on_windows():
     """Windows 下以 python.exe 启动时会带一个黑框控制台，直接藏掉。"""
     if not sys.platform.startswith("win"):
@@ -163,6 +216,7 @@ class App(QObject):
         self.session: Session = None
         self.draw_window: DrawWindow = None
         self.config_card: ConfigCard = None
+        self._dead_cards: list = []
         self.session_active = False
         self.batch_left = 0          # 本轮还要连抽几个
         self.base_duration = 3.0     # 用户设定的单次滚动时长
@@ -230,11 +284,24 @@ class App(QObject):
             return
         self._open_config(edit=False)
 
+    def _dispose_card(self, card):
+        """安全销毁：close + deleteLater，并保留 Python 引用到 C++ 对象真正销毁。"""
+        if card is None:
+            return
+        try:
+            card.close()
+            card.deleteLater()
+        except Exception:
+            pass
+        self._dead_cards.append(card)
+        card.destroyed.connect(
+            lambda *_: self._dead_cards.remove(card)
+            if card in self._dead_cards else None)
+
     def _open_config(self, edit: bool):
         if self.config_card is not None:
-            self.config_card.close()
-            self.config_card.deleteLater()
-            self.config_card = None
+            card, self.config_card = self.config_card, None
+            self._dispose_card(card)
 
         if edit and self.session is not None:
             mode = self.session.mode
@@ -257,10 +324,8 @@ class App(QObject):
         card.show_animated()
 
     def _close_config(self):
-        if self.config_card is not None:
-            self.config_card.close()
-            self.config_card.deleteLater()
-            self.config_card = None
+        card, self.config_card = self.config_card, None
+        self._dispose_card(card)
 
     def _saved_duration(self) -> float:
         """读取上次用过的滚动时长，没有则用默认 3.0 秒。"""
@@ -498,7 +563,15 @@ def acquire_single_instance() -> bool:
 
 
 def main():
+    _setup_dpi_awareness()
     _hide_console_on_windows()
+    _setup_logging()
+    try:
+        from PySide6.QtCore import Qt as _Qt
+        QApplication.setHighDpiScaleFactorRoundingPolicy(
+            _Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    except Exception:
+        pass
     qapp = QApplication.instance() or QApplication(sys.argv)
     if not acquire_single_instance():
         QMessageBox.information(

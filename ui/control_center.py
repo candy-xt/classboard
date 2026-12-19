@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -405,8 +405,16 @@ class ControlCenter(QDialog):
     def changeEvent(self, event):
         if event.type() == QEvent.ActivationChange and not self.isActiveWindow():
             if self.isVisible() and not self.rect().contains(self.mapFromGlobal(QCursor.pos())):
-                self.hide()
+                # 延迟到事件循环下一拍再 hide，别在事件处理里直接隐藏窗口
+                QTimer.singleShot(0, self._hide_if_inactive)
         super().changeEvent(event)
+
+    def _hide_if_inactive(self):
+        try:
+            if self.isVisible() and not self.isActiveWindow():
+                self.hide()
+        except RuntimeError:
+            pass
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
